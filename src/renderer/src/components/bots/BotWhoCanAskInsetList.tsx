@@ -35,6 +35,9 @@ export function BotWhoCanAskInsetList({
   const list = useBotWhoCanAsk(bot, service)
   const { listed, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
+  const liveRoleNames = listed
+    .filter((member) => member.kind === 'role' && service.roleMeta?.(member.id)?.deleted !== true)
+    .map(memberName)
   // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
   return (
@@ -92,11 +95,39 @@ export function BotWhoCanAskInsetList({
             className={cn(ROW, 'group/person')}
           >
             <span className="size-5.5 shrink-0">
-              <BotMemberAvatar member={member} />
+              <BotMemberAvatar
+                member={member}
+                roleColor={
+                  member.kind === 'role' ? service.roleMeta?.(member.id)?.color : undefined
+                }
+                muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
+              />
             </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{memberName(member)}</span>
-            {/* Shown on hover or focus, so the row never changes width. */}
-            <span className="shrink-0 opacity-0 group-hover/person:opacity-100 focus-within:opacity-100">
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate font-medium',
+                member.kind === 'role' &&
+                  service.roleMeta?.(member.id)?.deleted &&
+                  'text-muted-foreground line-through'
+              )}
+            >
+              {memberName(member)}
+            </span>
+            {member.kind === 'role' ? (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {service.roleMeta?.(member.id)?.deleted
+                  ? t('bots.discord.whoCanAsk.deletedRole', 'Deleted role')
+                  : t('bots.discord.whoCanAsk.roleTag', 'Discord role')}
+              </span>
+            ) : null}
+            {/* Shown on hover or focus, or always for deleted roles so removal is one click. */}
+            <span
+              className={cn(
+                'shrink-0',
+                !(member.kind === 'role' && service.roleMeta?.(member.id)?.deleted) &&
+                  'opacity-0 group-hover/person:opacity-100 focus-within:opacity-100'
+              )}
+            >
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -130,7 +161,7 @@ export function BotWhoCanAskInsetList({
                 {saving ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {t('bots.whoCanAsk.addPeople', 'Add people')}
+                {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
               </span>
             </button>
           </PopoverTrigger>
@@ -146,11 +177,26 @@ export function BotWhoCanAskInsetList({
           </PopoverContent>
         </Popover>
       </SettingsInsetGroup>
-      <BotAccessControlLine
-        bot={bot}
-        others={listed.map(memberName)}
-        className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
-      />
+      {liveRoleNames.length > 0 ? (
+        <p className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground">
+          {t(
+            'bots.discord.whoCanAsk.roleNote',
+            'Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still require {{owner}}.',
+            {
+              roles: liveRoleNames.join(', '),
+              server: service.workspace || service.connector,
+              name: bot.name,
+              owner: list.owner
+            }
+          )}
+        </p>
+      ) : (
+        <BotAccessControlLine
+          bot={bot}
+          others={listed.map(memberName)}
+          className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
+        />
+      )}
       {save.kind === 'failed' ? (
         <div
           role="alert"
